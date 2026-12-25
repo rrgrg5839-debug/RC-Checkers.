@@ -1,0 +1,2762 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Checkers AI + NBO Neural Net (Multi-Core Web Workers)</title>
+<style>
+  :root {
+    --bg-main: #181818;
+    --bg-panel: #222222;
+    --bg-btn: #333333;
+    --bg-btn-hover: #454545;
+    --text-main: #ffffff;
+    --text-muted: #cccccc;
+    --accent-green: #00ff88;
+    --accent-gold: #ffd700;
+    --accent-blue: #007acc;
+    --accent-purple: #5c3566;
+    --accent-red: #8b1e1e;
+    --board-light: #e6d5b8;
+    --board-dark: #5c4033;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: Consolas, "Courier New", monospace;
+    overflow-x: hidden;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+
+  .top-bar {
+    background: var(--bg-panel);
+    padding: 8px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid #333;
+    z-index: 10;
+  }
+
+  .control-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .control-label {
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: bold;
+  }
+
+  select, button {
+    background: var(--bg-btn);
+    color: var(--text-main);
+    border: 1px solid #4a4a4a;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.08s;
+  }
+
+  select:hover, button:hover {
+    background: var(--bg-btn-hover);
+  }
+
+  button:active {
+    transform: scale(0.97);
+  }
+
+  .btn-swap {
+    background: var(--accent-purple);
+    border-color: #75507b;
+  }
+  .btn-swap:hover { background: #75507b; }
+
+  .btn-fs {
+    background: #383838;
+  }
+
+  .btn-settings {
+    background: #0d5c75;
+    border-color: #1982a3;
+  }
+  .btn-settings:hover { background: #127494; }
+
+  .btn-hint {
+    background: var(--accent-blue);
+    border-color: #1c97ea;
+  }
+  .btn-hint:hover { background: #0062a3; }
+
+  .btn-stop {
+    background: #b71c1c !important;
+    border-color: #e53935 !important;
+  }
+
+  .btn-weights {
+    background: #2e5a44;
+    border-color: #3f7a5c;
+  }
+  .btn-weights:hover { background: #386e53; }
+
+  .btn-review {
+    background: #6a4c93;
+    border-color: #8a6cb8;
+  }
+  .btn-review:hover { background: #7e5cad; }
+
+  .spacer {
+    flex: 1;
+  }
+
+  .info-panel {
+    text-align: center;
+    padding: 6px 12px 2px;
+  }
+
+  .status-text {
+    font-size: 16px;
+    font-weight: bold;
+    color: #ffffff;
+    min-height: 22px;
+  }
+
+  .nbo-text {
+    font-size: 12px;
+    color: #a8ff78;
+    margin-top: 2px;
+    min-height: 16px;
+  }
+
+  .live-log-strip {
+    max-width: 680px;
+    margin: 4px auto 0;
+    background: #121212;
+    border: 1px solid #2e2e2e;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 11px;
+    color: #bdbdbd;
+    white-space: nowrap;
+    overflow-x: auto;
+    min-height: 24px;
+  }
+
+  .board-container {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    min-height: 0;
+  }
+
+  canvas#boardCanvas {
+    background: #2b2b2b;
+    border: 2px solid #555555;
+    border-radius: 4px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+    touch-action: manipulation;
+    display: block;
+  }
+
+  .bottom-bar {
+    padding: 10px 12px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    background: var(--bg-main);
+  }
+
+  .bottom-bar button {
+    padding: 9px 15px;
+    font-size: 14px;
+  }
+
+  /* Модальные окна */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.78);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    z-index: 100;
+  }
+
+  .modal-backdrop.open {
+    display: flex;
+  }
+
+  .modal-card {
+    background: #202024;
+    border: 1px solid #444;
+    border-radius: 12px;
+    width: 100%;
+    max-width: 680px;
+    max-height: 90dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 16px 48px rgba(0,0,0,0.8);
+  }
+
+  .modal-header {
+    padding: 12px 16px;
+    background: #292930;
+    border-bottom: 1px solid #3a3a42;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .modal-header h3 {
+    margin: 0;
+    font-size: 16px;
+    color: #ffd700;
+  }
+
+  .modal-body {
+    padding: 14px 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    user-select: text;
+  }
+
+  .settings-section {
+    background: #181a1f;
+    border: 1px solid #333a45;
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .settings-section-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: #00ff88;
+    border-bottom: 1px solid #2c323d;
+    padding-bottom: 6px;
+  }
+
+  .settings-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+  }
+
+  .slider-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #242932;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid #3b4654;
+    flex: 1;
+    min-width: 240px;
+  }
+
+  .slider-box input[type="range"] {
+    accent-color: #00ff88;
+    cursor: pointer;
+    flex: 1;
+    min-width: 90px;
+  }
+
+  .badge-val {
+    color: #00ff88;
+    font-weight: bold;
+    min-width: 52px;
+    text-align: right;
+  }
+
+  .eq-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 18px;
+    padding: 2px 4px;
+    background: #14181d;
+    border-radius: 4px;
+    border: 1px solid #333;
+  }
+
+  .eq-bar {
+    width: 5px;
+    background: #334155;
+    border-radius: 1px;
+    transition: height 0.2s, background 0.2s;
+  }
+
+  .eq-bar.active {
+    background: linear-gradient(to top, #00c853, #00ff88);
+  }
+
+  .eq-bar.high {
+    background: linear-gradient(to top, #ff9100, #ffd700);
+  }
+
+  .eq-bar.max {
+    background: linear-gradient(to top, #ff1744, #ff9100);
+  }
+
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .api-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .api-row input {
+    flex: 1;
+    min-width: 200px;
+    background: #141418;
+    color: #fff;
+    border: 1px solid #4a4a55;
+    border-radius: 6px;
+    padding: 7px 10px;
+    font-family: inherit;
+    font-size: 13px;
+  }
+
+  textarea.log-box {
+    width: 100%;
+    height: 150px;
+    background: #121215;
+    color: #d4ffd6;
+    border: 1px solid #3b3b45;
+    border-radius: 8px;
+    padding: 10px;
+    font-family: inherit;
+    font-size: 12px;
+    resize: vertical;
+  }
+
+  .ai-review-box {
+    background: #171a21;
+    border: 1px solid #374151;
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #e5e7eb;
+    white-space: pre-wrap;
+    min-height: 80px;
+  }
+
+  @media (max-width: 640px) {
+    .top-bar {
+      padding: 6px 8px;
+      gap: 6px;
+    }
+    select, button {
+      font-size: 12px;
+      padding: 5px 8px;
+    }
+    .status-text {
+      font-size: 14px;
+    }
+    .nbo-text {
+      font-size: 11px;
+    }
+  }
+</style>
+</head>
+<body>
+
+  <!-- ВЕРХНЯЯ ПАНЕЛЬ: ТОЛЬКО РЕЖИМ, ПОМЕНЯТЬСЯ, НАСТРОЙКИ, ВЕСЬ ЭКРАН -->
+  <div class="top-bar">
+    <div class="control-group">
+      <span id="modeLabel" class="control-label">Режим:</span>
+      <select id="modeSelect"></select>
+    </div>
+
+    <button id="swapBtn" class="btn-swap">⇄ Белые</button>
+
+    <div class="spacer"></div>
+
+    <button id="settingsBtn" class="btn-settings">⚙️ Настройки</button>
+    <button id="fsBtn" class="btn-fs">⛶ Весь экран</button>
+  </div>
+
+  <div class="info-panel">
+    <div id="statusLabel" class="status-text">Твой ход (Белые)</div>
+    <div id="nboInfoLabel" class="nbo-text">🧠 NBO опыт: 0 партий | Сторона игрока: Белые</div>
+    <div id="liveLogStrip" class="live-log-strip">📝 Запись партии: ожидание первого хода...</div>
+  </div>
+
+  <div id="boardContainer" class="board-container">
+    <canvas id="boardCanvas" width="560" height="560"></canvas>
+  </div>
+
+  <!-- НИЖНЯЯ ПАНЕЛЬ: ПОДСКАЗКА ХОДА И НОВАЯ ПАРТИЯ -->
+  <div class="bottom-bar">
+    <button id="hintBtn" class="btn-hint">💡 Подсказка хода</button>
+    <button id="resetBtn">🔄 Новая партия</button>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО НАСТРОЕК (ЯЗЫК, ЯДРА/МОЩНОСТЬ, ТЮНИНГ ДЛЯ ATOM/FPS, ВЕСА, РАЗБОР КАТКИ) -->
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="settingsModalTitle">⚙️ Настройки</h3>
+        <button id="closeSettingsBtn" style="background:#8b1e1e; border-color:#b71c1c;">✖</button>
+      </div>
+      <div class="modal-body">
+
+        <!-- 1. Язык -->
+        <div class="settings-section">
+          <div class="settings-section-title" id="secLangTitle">🌐 Интерфейс</div>
+          <div class="settings-row">
+            <span id="langLabel" class="control-label">Язык:</span>
+            <select id="langSelect">
+              <option value="ru">RU — Русский</option>
+              <option value="uk">UA — Українська</option>
+              <option value="en">EN — English</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 2. Многопоточность и ускорение обучения (всё в одном пуле) -->
+        <div class="settings-section">
+          <div class="settings-section-title" id="secClusterTitle">⚡ Обучение NBO и нагрузка на CPU</div>
+
+          <div class="settings-row">
+            <div class="slider-box">
+              <span id="coresLabel">🧠 Ядра (потоки):</span>
+              <input type="range" id="coresSlider" min="1" max="16" value="4" />
+              <span id="coresVal" class="badge-val">4 / 8</span>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="slider-box">
+              <span id="loadLabel">⚡ Мощность CPU:</span>
+              <input type="range" id="loadSlider" min="10" max="100" step="5" value="90" />
+              <span id="loadVal" class="badge-val">90%</span>
+              <div id="eqVisualizer" class="eq-bars" title="Визуализатор нагрузки на ядра"></div>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="slider-box">
+              <span id="batchReportLabel">📦 Отчёт воркера каждые (игр):</span>
+              <input type="range" id="batchReportSlider" min="10" max="500" step="10" value="50" />
+              <span id="batchReportVal" class="badge-val">50</span>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="slider-box">
+              <span id="uiFpsLabel">🖥️ Обновление доски при обучении:</span>
+              <select id="uiRenderModeSelect" style="flex:1;">
+                <option value="500">Раз в 0.5 сек (плавно)</option>
+                <option value="1500" selected>Раз в 1.5 сек (режим Atom / экономия CPU)</option>
+                <option value="5000">Раз в 5 сек (турбо-режим)</option>
+                <option value="0">Выкл. доску при обучении (макс. скорость)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="slider-box">
+              <span id="syncIntervalLabel">🔗 Авто-слияние весов (FedAvg):</span>
+              <select id="syncIntervalSelect" style="flex:1;">
+                <option value="15000">Каждые 15 сек</option>
+                <option value="30000" selected>Каждые 30 сек (меньше простоев)</option>
+                <option value="60000">Каждые 60 сек</option>
+                <option value="0">Только при остановке / вручную</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button id="mergeNowBtn" class="btn-weights" style="display:none;">🔗 Объединить веса сейчас</button>
+          </div>
+        </div>
+
+        <!-- 3. Веса NBO -->
+        <div class="settings-section">
+          <div class="settings-section-title" id="secWeightsTitle">🧠 Веса нейросети NBO</div>
+          <div class="btn-row">
+            <button id="exportWeightsBtn" class="btn-weights">💾 Скачать веса (JSON)</button>
+            <button id="importWeightsBtn" class="btn-weights">📂 Загрузить веса (JSON)</button>
+            <input type="file" id="weightsFileInput" accept=".json" style="display:none" />
+          </div>
+        </div>
+
+        <!-- 4. Разбор катки -->
+        <div class="settings-section">
+          <div class="settings-section-title" id="secReviewTitle">📊 Анализ и разбор партии</div>
+          <div class="btn-row">
+            <button id="reviewModalBtn" class="btn-review">📊 Открыть разбор текущей / прошлой катки</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО РАЗБОРА КАТКИ -->
+  <div id="reviewModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalTitle">📊 Запись катки и разбор от Gemini</h3>
+        <button id="closeModalBtn" style="background:#8b1e1e; border-color:#b71c1c;">✖</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:12px; color:#ccc;" id="modalSub">
+          Каждый ход записывается автоматически. Скопируй готовый промпт для чата с Gemini или отправь напрямую через свой API-ключ:
+        </div>
+
+        <textarea id="matchLogArea" class="log-box" readonly></textarea>
+
+        <div class="api-row">
+          <button id="copyPromptBtn" style="background:#007acc; border-color:#1c97ea;">📋 Скопировать промпт для Gemini</button>
+          <button id="downloadHistoryBtn" class="btn-weights">💾 Скачать историю (.json)</button>
+        </div>
+
+        <hr style="border:0; border-top:1px solid #333; width:100%; margin:2px 0;" />
+
+        <div class="api-row">
+          <input type="password" id="geminiApiKeyInput" placeholder="Вставь Gemini API Key (AIza...) для авто-разбора в игре" />
+          <button id="askGeminiBtn" style="background:#15803d; border-color:#22c55e;">🤖 Оценить катку через Gemini</button>
+        </div>
+
+        <div id="geminiResponseBox" class="ai-review-box">Здесь появится разбор от Gemini: насколько топ сыграл ты и насколько топ сыграла нейросеть / ИИ...</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ==========================================
+// 1. КОНСТАНТЫ И ПЕРЕВОДЫ (RU / UA / EN)
+// ==========================================
+const EMPTY = 0;
+const WHITE_PAWN = 1;
+const WHITE_KING = 2;
+const BLACK_PAWN = -1;
+const BLACK_KING = -2;
+
+const TRANSLATIONS = {
+  ru: {
+    window_title: "Checkers AI + NBO Neural Net (Multi-Core)",
+    lang_label: "Язык:",
+    mode_label: "Режим:",
+    mode_easy: "Изи (ИИ)",
+    mode_medium: "Средний (ИИ)",
+    mode_hard: "Хард (ИИ)",
+    mode_nbo: "NBO (Нейросеть)",
+    mode_train_nbo: "Обучение NBO (Multi-Core)",
+    mode_pvp: "Игрок vs Игрок",
+    side_white: "Белые",
+    side_black: "Чёрные",
+    side_white_gen: "Белых",
+    side_black_gen: "Чёрных",
+    swap_sides: "⇄ Поменяться ({side})",
+    fs_to_window: "🗗 Окно",
+    fs_to_full: "⛶ Весь экран",
+    settings_btn: "⚙️ Настройки",
+    settings_title: "⚙️ Настройки",
+    nbo_info: "🧠 NBO опыт: {games} партий | Сторона: {side}{extra}",
+    nbo_autosave: " (кластер работает)",
+    hint_btn: "💡 Подсказка хода",
+    reset_btn: "🔄 Новая партия",
+    stop_train_btn: "⏹ Стоп и объединить веса",
+    turn_white: "Ход Белых",
+    turn_black: "Ход Чёрных",
+    your_turn: "Твой ход ({side})",
+    ai_first_move: "{ai} ({side}) делает первый ход...",
+    ai_thinking: "{ai} ({side}) думает...",
+    pvp_win: "🏆 Победа! {winner} победили.",
+    player_win: "🏆 Ты победил! У {side_gen} нет ходов.",
+    ai_win: "💀 {ai} победил! У {side_gen} нет ходов.",
+    ai_eval_prefix: "Оценка ИИ",
+    train_starting: "⚡ Запуск Multi-Core NBO ({cores} ядер, {load}%, шаг {batch} игр)...",
+    train_stats: "⚡ {cores} ядер ({load}%): {speed} игр/сек | Б:{white} Ч:{black} Н:{draw}",
+    merged_toast: "✅ Все {cores} потоков объединены (FedAvg)! Опыт: {games} игр.",
+    ai_name_default: "ИИ",
+    cores_lbl: "🧠 Ядра (потоки):",
+    load_lbl: "⚡ Мощность CPU:",
+    batch_report_lbl: "📦 Отчёт воркера каждые (игр):"
+  },
+  uk: {
+    window_title: "Checkers AI + NBO Neural Net (Multi-Core)",
+    lang_label: "Мова:",
+    mode_label: "Режим:",
+    mode_easy: "Легкий (ШІ)",
+    mode_medium: "Середній (ШІ)",
+    mode_hard: "Складний (ШІ)",
+    mode_nbo: "NBO (Нейромережа)",
+    mode_train_nbo: "Навчання NBO (Multi-Core)",
+    mode_pvp: "Гравець vs Гравець",
+    side_white: "Білі",
+    side_black: "Чорні",
+    side_white_gen: "Білих",
+    side_black_gen: "Чорних",
+    swap_sides: "⇄ Помінятися ({side})",
+    fs_to_window: "🗗 Вікно",
+    fs_to_full: "⛶ На весь екран",
+    settings_btn: "⚙️ Налаштування",
+    settings_title: "⚙️ Налаштування",
+    nbo_info: "🧠 NBO досвід: {games} партій | Сторона: {side}{extra}",
+    nbo_autosave: " (кластер працює)",
+    hint_btn: "💡 Підказка ходу",
+    reset_btn: "🔄 Нова партія",
+    stop_train_btn: "⏹ Стоп і об'єднати ваги",
+    turn_white: "Хід Білих",
+    turn_black: "Хід Чорних",
+    your_turn: "Твій хід ({side})",
+    ai_first_move: "{ai} ({side}) робить перший хід...",
+    ai_thinking: "{ai} ({side}) думає...",
+    pvp_win: "🏆 Перемога! {winner} перемогли.",
+    player_win: "🏆 Ти переміг! У {side_gen} немає ходів.",
+    ai_win: "💀 {ai} переміг! У {side_gen} немає ходів.",
+    ai_eval_prefix: "Оцінка ШІ",
+    train_starting: "⚡ Запуск Multi-Core NBO ({cores} ядер, {load}%, крок {batch} ігор)...",
+    train_stats: "⚡ {cores} ядер ({load}%): {speed} ігор/сек | Б:{white} Ч:{black} Н:{draw}",
+    merged_toast: "✅ Усі {cores} потоків об'єднано (FedAvg)! Досвід: {games} ігор.",
+    ai_name_default: "ШІ",
+    cores_lbl: "🧠 Ядра (потоки):",
+    load_lbl: "⚡ Потужність CPU:",
+    batch_report_lbl: "📦 Звіт воркера кожні (ігор):"
+  },
+  en: {
+    window_title: "Checkers AI + NBO Neural Net (Multi-Core)",
+    lang_label: "Language:",
+    mode_label: "Mode:",
+    mode_easy: "Easy (AI)",
+    mode_medium: "Medium (AI)",
+    mode_hard: "Hard (AI)",
+    mode_nbo: "NBO (Neural Net)",
+    mode_train_nbo: "Train NBO (Multi-Core)",
+    mode_pvp: "Player vs Player",
+    side_white: "White",
+    side_black: "Black",
+    side_white_gen: "White",
+    side_black_gen: "Black",
+    swap_sides: "⇄ Swap Sides ({side})",
+    fs_to_window: "🗗 Window",
+    fs_to_full: "⛶ Full Screen",
+    settings_btn: "⚙️ Settings",
+    settings_title: "⚙️ Settings",
+    nbo_info: "🧠 NBO experience: {games} games | Side: {side}{extra}",
+    nbo_autosave: " (cluster running)",
+    hint_btn: "💡 Hint",
+    reset_btn: "🔄 New Game",
+    stop_train_btn: "⏹ Stop & Merge Weights",
+    turn_white: "White's Turn",
+    turn_black: "Black's Turn",
+    your_turn: "Your Turn ({side})",
+    ai_first_move: "{ai} ({side}) makes the first move...",
+    ai_thinking: "{ai} ({side}) is thinking...",
+    pvp_win: "🏆 Victory! {winner} win.",
+    player_win: "🏆 You win! {side_gen} have no moves.",
+    ai_win: "💀 {ai} wins! {side_gen} have no moves.",
+    ai_eval_prefix: "AI Eval",
+    train_starting: "⚡ Starting Multi-Core NBO ({cores} cores, {load}%, batch {batch} games)...",
+    train_stats: "⚡ {cores} cores ({load}%): {speed} games/sec | W:{white} B:{black} D:{draw}",
+    merged_toast: "✅ All {cores} workers merged (FedAvg)! Experience: {games} games.",
+    ai_name_default: "AI",
+    cores_lbl: "🧠 Cores (threads):",
+    load_lbl: "⚡ CPU Power:",
+    batch_report_lbl: "📦 Worker report every (games):"
+  }
+};
+
+// ==========================================
+// 2. ХРАНИЛИЩЕ НАСТРОЕК И ИСТОРИИ ПАРТИЙ
+// ==========================================
+class GameConfigStore {
+  constructor() {
+    this.storageKey = "checkers_nbo_config_v3";
+    const hwCores = navigator.hardwareConcurrency || 4;
+    this.data = {
+      language: "ru",
+      player_side: "WHITE",
+      gemini_api_key: "",
+      worker_cores: Math.min(8, Math.max(2, hwCores)),
+      cpu_load_pct: 90,
+      report_every_games: 50,
+      ui_render_interval_ms: 1500,
+      sync_interval_ms: 30000
+    };
+    this.load();
+  }
+
+  load() {
+    try {
+      const raw = localStorage.getItem(this.storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          Object.assign(this.data, parsed);
+          if (!TRANSLATIONS[this.data.language]) this.data.language = "ru";
+        }
+      }
+    } catch (e) {}
+  }
+
+  save() {
+    try {
+      localStorage.setItem(this.storageKey, JSON.stringify(this.data));
+    } catch (e) {}
+  }
+
+  tr(key, vars = {}) {
+    const langDict = TRANSLATIONS[this.data.language] || TRANSLATIONS.ru;
+    let str = langDict[key] || TRANSLATIONS.ru[key] || key;
+    for (const [k, v] of Object.entries(vars)) {
+      str = str.replaceAll(`{${k}}`, v);
+    }
+    return str;
+  }
+}
+
+// ==========================================
+// 3. НЕЙРОСЕТЬ NBO (MLP 32 -> 64 -> 32 -> 1) + FEDERATED MERGE
+// ==========================================
+function randn(std) {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v) * std;
+}
+
+class NBONeuralNet {
+  constructor() {
+    this.storageKey = "checkers_nbo_weights_v1";
+    this.inSize = 32;
+    this.h1Size = 64;
+    this.h2Size = 32;
+    this.gamesPlayed = 0;
+    this.lr = 0.015;
+    this.gamma = 0.96;
+
+    this.initRandomWeights();
+    this.load();
+  }
+
+  initRandomWeights() {
+    this.w1 = Array.from({ length: this.h1Size }, () =>
+      Array.from({ length: this.inSize }, () => randn(Math.sqrt(2.0 / this.inSize)))
+    );
+    this.b1 = new Array(this.h1Size).fill(0.0);
+
+    this.w2 = Array.from({ length: this.h2Size }, () =>
+      Array.from({ length: this.h1Size }, () => randn(Math.sqrt(2.0 / this.h1Size)))
+    );
+    this.b2 = new Array(this.h2Size).fill(0.0);
+
+    this.w3 = Array.from({ length: this.h2Size }, () => randn(Math.sqrt(1.0 / this.h2Size)));
+    this.b3 = 0.0;
+  }
+
+  encodeBoard(board, perspectiveBlack = true) {
+    const sign = perspectiveBlack ? -1.0 : 1.0;
+    const features = new Float64Array(32);
+    let idx = 0;
+    for (let stepR = 0; stepR < 8; stepR++) {
+      const r = perspectiveBlack ? stepR : 7 - stepR;
+      for (let stepC = 0; stepC < 8; stepC++) {
+        const c = perspectiveBlack ? stepC : 7 - stepC;
+        if ((r + c) % 2 === 1) {
+          const val = board[r][c] * sign;
+          if (val === 1) features[idx] = 0.5;
+          else if (val === 2) features[idx] = 1.0;
+          else if (val === -1) features[idx] = -0.5;
+          else if (val === -2) features[idx] = -1.0;
+          else features[idx] = 0.0;
+          idx++;
+        }
+      }
+    }
+    return features;
+  }
+
+  forward(x) {
+    const a1 = new Float64Array(this.h1Size);
+    for (let i = 0; i < this.h1Size; i++) {
+      const row = this.w1[i];
+      let s = this.b1[i];
+      for (let j = 0; j < 32; j++) {
+        const xj = x[j];
+        if (xj !== 0.0) s += row[j] * xj;
+      }
+      a1[i] = Math.tanh(s);
+    }
+
+    const a2 = new Float64Array(this.h2Size);
+    for (let i = 0; i < this.h2Size; i++) {
+      const row = this.w2[i];
+      let s = this.b2[i];
+      for (let j = 0; j < this.h1Size; j++) {
+        s += row[j] * a1[j];
+      }
+      a2[i] = Math.tanh(s);
+    }
+
+    let s3 = this.b3;
+    for (let j = 0; j < this.h2Size; j++) {
+      s3 += this.w3[j] * a2[j];
+    }
+    const out = Math.tanh(s3);
+    return { out, cache: { x, a1, a2, out } };
+  }
+
+  predict(board, perspectiveBlack = true) {
+    const x = this.encodeBoard(board, perspectiveBlack);
+    return this.forward(x).out;
+  }
+
+  exportJSONObject() {
+    return {
+      games_played: this.gamesPlayed,
+      w1: this.w1,
+      b1: this.b1,
+      w2: this.w2,
+      b2: this.b2,
+      w3: this.w3,
+      b3: this.b3
+    };
+  }
+
+  importJSONObject(data) {
+    if (!data || !Array.isArray(data.w1) || !Array.isArray(data.w2) || !Array.isArray(data.w3)) {
+      throw new Error("Неверный формат весов NBO");
+    }
+    this.gamesPlayed = Number(data.games_played || 0);
+    this.w1 = data.w1;
+    this.b1 = data.b1;
+    this.w2 = data.w2;
+    this.b2 = data.b2;
+    this.w3 = data.w3;
+    this.b3 = Number(data.b3 || 0);
+    this.save();
+  }
+
+  mergeWorkerSnapshots(snapshots, baseGamesBeforeRun) {
+    if (!snapshots || snapshots.length === 0) return;
+
+    let totalNewGames = 0;
+    for (const s of snapshots) {
+      totalNewGames += Math.max(1, s.deltaGames || 1);
+    }
+
+    const newW1 = Array.from({ length: this.h1Size }, () => new Array(this.inSize).fill(0.0));
+    const newB1 = new Array(this.h1Size).fill(0.0);
+    const newW2 = Array.from({ length: this.h2Size }, () => new Array(this.h1Size).fill(0.0));
+    const newB2 = new Array(this.h2Size).fill(0.0);
+    const newW3 = Array.from({ length: this.h2Size }, () => 0.0);
+    let newB3 = 0.0;
+
+    let sumDeltaGames = 0;
+
+    for (const snap of snapshots) {
+      const weight = Math.max(1, snap.deltaGames || 1) / totalNewGames;
+      sumDeltaGames += (snap.deltaGames || 0);
+
+      for (let i = 0; i < this.h1Size; i++) {
+        newB1[i] += snap.b1[i] * weight;
+        for (let j = 0; j < this.inSize; j++) {
+          newW1[i][j] += snap.w1[i][j] * weight;
+        }
+      }
+
+      for (let i = 0; i < this.h2Size; i++) {
+        newB2[i] += snap.b2[i] * weight;
+        for (let j = 0; j < this.h1Size; j++) {
+          newW2[i][j] += snap.w2[i][j] * weight;
+        }
+      }
+
+      for (let j = 0; j < this.h2Size; j++) {
+        newW3[j] += snap.w3[j] * weight;
+      }
+      newB3 += snap.b3 * weight;
+    }
+
+    this.w1 = newW1;
+    this.b1 = newB1;
+    this.w2 = newW2;
+    this.b2 = newB2;
+    this.w3 = newW3;
+    this.b3 = newB3;
+    this.gamesPlayed = baseGamesBeforeRun + sumDeltaGames;
+    this.save();
+  }
+
+  save() {
+    try {
+      localStorage.setItem(this.storageKey, JSON.stringify(this.exportJSONObject()));
+    } catch (e) {}
+  }
+
+  load() {
+    try {
+      const raw = localStorage.getItem(this.storageKey);
+      if (raw) this.importJSONObject(JSON.parse(raw));
+    } catch (e) {}
+  }
+}
+
+// ==========================================
+// 4. ГЕНЕРАТОР КОДА WEB WORKER (БАТЧ-ОТЧЁТЫ ДЛЯ СЛАБЫХ CPU / INTEL ATOM)
+// ==========================================
+function createNBOTrainingWorker() {
+  const workerSource = `
+    const EMPTY = 0, WHITE_PAWN = 1, WHITE_KING = 2, BLACK_PAWN = -1, BLACK_KING = -2;
+
+    class WorkerNBO {
+      constructor(state) {
+        this.inSize = 32;
+        this.h1Size = 64;
+        this.h2Size = 32;
+        this.lr = 0.015;
+        this.gamma = 0.96;
+        this.w1 = state.w1;
+        this.b1 = state.b1;
+        this.w2 = state.w2;
+        this.b2 = state.b2;
+        this.w3 = state.w3;
+        this.b3 = state.b3;
+        this.totalGames = state.games_played || 0;
+        this.deltaGames = 0;
+      }
+
+      encodeBoard(board, perspectiveBlack = true) {
+        const sign = perspectiveBlack ? -1.0 : 1.0;
+        const features = new Float64Array(32);
+        let idx = 0;
+        for (let stepR = 0; stepR < 8; stepR++) {
+          const r = perspectiveBlack ? stepR : 7 - stepR;
+          for (let stepC = 0; stepC < 8; stepC++) {
+            const c = perspectiveBlack ? stepC : 7 - stepC;
+            if ((r + c) % 2 === 1) {
+              const val = board[r][c] * sign;
+              if (val === 1) features[idx] = 0.5;
+              else if (val === 2) features[idx] = 1.0;
+              else if (val === -1) features[idx] = -0.5;
+              else if (val === -2) features[idx] = -1.0;
+              else features[idx] = 0.0;
+              idx++;
+            }
+          }
+        }
+        return features;
+      }
+
+      forward(x) {
+        const a1 = new Float64Array(64);
+        for (let i = 0; i < 64; i++) {
+          const row = this.w1[i];
+          let s = this.b1[i];
+          for (let j = 0; j < 32; j++) {
+            const xj = x[j];
+            if (xj !== 0.0) s += row[j] * xj;
+          }
+          a1[i] = Math.tanh(s);
+        }
+        const a2 = new Float64Array(32);
+        for (let i = 0; i < 32; i++) {
+          const row = this.w2[i];
+          let s = this.b2[i];
+          for (let j = 0; j < 64; j++) s += row[j] * a1[j];
+          a2[i] = Math.tanh(s);
+        }
+        let s3 = this.b3;
+        for (let j = 0; j < 32; j++) s3 += this.w3[j] * a2[j];
+        const out = Math.tanh(s3);
+        return { out, cache: { x, a1, a2, out } };
+      }
+
+      predict(board, perspectiveBlack = true) {
+        return this.forward(this.encodeBoard(board, perspectiveBlack)).out;
+      }
+
+      trainStep(cache, target) {
+        const { x, a1, a2, out } = cache;
+        let err3 = (target - out) * (1.0 - out * out);
+        if (err3 > 0.5) err3 = 0.5;
+        else if (err3 < -0.5) err3 = -0.5;
+
+        const lr = this.lr;
+        const err2 = new Float64Array(32);
+        for (let j = 0; j < 32; j++) {
+          err2[j] = err3 * this.w3[j] * (1.0 - a2[j] * a2[j]);
+          this.w3[j] += lr * err3 * a2[j];
+        }
+        this.b3 += lr * err3;
+
+        const err1 = new Float64Array(64);
+        for (let i = 0; i < 32; i++) {
+          const e2i = err2[i];
+          const row = this.w2[i];
+          for (let j = 0; j < 64; j++) {
+            err1[j] += e2i * row[j];
+            row[j] += lr * e2i * a1[j];
+          }
+          this.b2[i] += lr * e2i;
+        }
+
+        for (let j = 0; j < 64; j++) err1[j] *= (1.0 - a1[j] * a1[j]);
+
+        for (let i = 0; i < 64; i++) {
+          const e1i = err1[i];
+          const row = this.w1[i];
+          for (let j = 0; j < 32; j++) {
+            const xj = x[j];
+            if (xj !== 0.0) row[j] += lr * e1i * xj;
+          }
+          this.b1[i] += lr * e1i;
+        }
+      }
+    }
+
+    function initBoard() {
+      const b = Array.from({ length: 8 }, () => new Array(8).fill(EMPTY));
+      for (let r = 0; r < 3; r++)
+        for (let c = 0; c < 8; c++)
+          if ((r + c) % 2 === 1) b[r][c] = BLACK_PAWN;
+      for (let r = 5; r < 8; r++)
+        for (let c = 0; c < 8; c++)
+          if ((r + c) % 2 === 1) b[r][c] = WHITE_PAWN;
+      return b;
+    }
+
+    function findCaptureChains(board, startPos, curPos, isBlack, isKing, capturedSoFar, pathSoFar) {
+      const [r, c] = curPos;
+      let foundCont = false;
+      const results = [];
+      const dirs = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+      const isEnemy = (p) => isBlack ? (p === WHITE_PAWN || p === WHITE_KING) : (p === BLACK_PAWN || p === BLACK_KING);
+      const isCaptured = (nr, nc) => capturedSoFar.some(([cr, cc]) => cr === nr && cc === nc);
+
+      for (const [dr, dc] of dirs) {
+        if (!isKing) {
+          const nr = r + dr, nc = c + dc;
+          const jr = r + 2 * dr, jc = c + 2 * dc;
+          if (jr >= 0 && jr < 8 && jc >= 0 && jc < 8) {
+            if (isEnemy(board[nr][nc]) && !isCaptured(nr, nc) && board[jr][jc] === EMPTY) {
+              foundCont = true;
+              const savedEnemy = board[nr][nc];
+              const savedPiece = board[r][c];
+              board[r][c] = EMPTY;
+              board[nr][nc] = EMPTY;
+              board[jr][jc] = savedPiece;
+
+              const promotedNow = (isBlack && jr === 7) || (!isBlack && jr === 0);
+              const sub = findCaptureChains(
+                board, startPos, [jr, jc], isBlack, isKing || promotedNow,
+                [...capturedSoFar, [nr, nc]], [...pathSoFar, [jr, jc]]
+              );
+
+              board[jr][jc] = EMPTY;
+              board[nr][nc] = savedEnemy;
+              board[r][c] = savedPiece;
+
+              for (const chain of sub) {
+                chain.promoted = chain.promoted || promotedNow;
+                results.push(chain);
+              }
+            }
+          }
+        } else {
+          let dist = 1;
+          while (true) {
+            const nr = r + dist * dr, nc = c + dist * dc;
+            if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8) break;
+            const cell = board[nr][nc];
+            if (cell !== EMPTY && !isCaptured(nr, nc)) {
+              if (isEnemy(cell)) {
+                let landDist = 1;
+                while (true) {
+                  const jr = nr + landDist * dr, jc = nc + landDist * dc;
+                  if (jr < 0 || jr >= 8 || jc < 0 || jc >= 8) break;
+                  if (board[jr][jc] !== EMPTY && !(jr === r && jc === c)) break;
+
+                  foundCont = true;
+                  const savedEnemy = board[nr][nc];
+                  const savedPiece = board[r][c];
+                  board[r][c] = EMPTY;
+                  board[nr][nc] = EMPTY;
+                  board[jr][jc] = savedPiece;
+
+                  const sub = findCaptureChains(
+                    board, startPos, [jr, jc], isBlack, true,
+                    [...capturedSoFar, [nr, nc]], [...pathSoFar, [jr, jc]]
+                  );
+
+                  board[jr][jc] = EMPTY;
+                  board[nr][nc] = savedEnemy;
+                  board[r][c] = savedPiece;
+
+                  results.push(...sub);
+                  landDist++;
+                }
+              }
+              break;
+            }
+            dist++;
+          }
+        }
+      }
+
+      if (!foundCont && capturedSoFar.length > 0) {
+        results.push({
+          from: startPos, to: curPos, path: pathSoFar,
+          captured: capturedSoFar, is_black: isBlack,
+          step_forward: false, promoted: false
+        });
+      }
+      return results;
+    }
+
+    function getValidMoves(board, isBlack) {
+      const moves = [], captures = [];
+      const isMine = (p) => isBlack ? (p < 0) : (p > 0);
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const piece = board[r][c];
+          if (!isMine(piece)) continue;
+          captures.push(...findCaptureChains(board, [r, c], [r, c], isBlack, Math.abs(piece) === 2, [], []));
+        }
+      }
+      if (captures.length > 0) return captures;
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const piece = board[r][c];
+          if (!isMine(piece)) continue;
+          if (Math.abs(piece) !== 2) {
+            const dirs = isBlack ? [[1, -1], [1, 1]] : [[-1, -1], [-1, 1]];
+            for (const [dr, dc] of dirs) {
+              const nr = r + dr, nc = c + dc;
+              if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && board[nr][nc] === EMPTY) {
+                moves.push({
+                  from: [r, c], to: [nr, nc], path: [[nr, nc]], captured: [],
+                  is_black: isBlack, step_forward: true,
+                  promoted: (isBlack && nr === 7) || (!isBlack && nr === 0)
+                });
+              }
+            }
+          } else {
+            for (const [dr, dc] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+              let dist = 1;
+              while (true) {
+                const nr = r + dist * dr, nc = c + dist * dc;
+                if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8 || board[nr][nc] !== EMPTY) break;
+                moves.push({
+                  from: [r, c], to: [nr, nc], path: [[nr, nc]], captured: [],
+                  is_black: isBlack, step_forward: (isBlack && dr > 0) || (!isBlack && dr < 0),
+                  promoted: false
+                });
+                dist++;
+              }
+            }
+          }
+        }
+      }
+      return moves;
+    }
+
+    function applyMove(board, move) {
+      const nb = board.map(row => row.slice());
+      const [r1, c1] = move.from;
+      const [r2, c2] = move.to;
+      let piece = nb[r1][c1];
+      nb[r1][c1] = EMPTY;
+      for (const [cr, cc] of move.captured) nb[cr][cc] = EMPTY;
+      if (move.promoted) piece = piece < 0 ? BLACK_KING : WHITE_KING;
+      nb[r2][c2] = piece;
+      return nb;
+    }
+
+    function stepRewardForPerspective(move, perspectiveIsBlack) {
+      let r = 0.0;
+      if (move.is_black === perspectiveIsBlack) {
+        if (move.captured.length > 0) r += 0.12 * move.captured.length;
+        if (move.promoted) r += 0.25;
+        else if (move.step_forward) r += 0.01;
+      } else {
+        // Ворожий хід: -2 очка за кожну вбиту шашку нашої сторони
+        if (move.captured.length > 0) r += -2.0 * move.captured.length;
+      }
+      return r;
+    }
+
+    function playFastRLGame(nbo, epsilon) {
+      let board = initBoard();
+      let isBlack = false;
+      for (let ply = 0; ply < 110; ply++) {
+        const moves = getValidMoves(board, isBlack);
+        if (moves.length === 0) {
+          nbo.deltaGames++;
+          return { winner: isBlack ? "WHITE" : "BLACK", board };
+        }
+
+        let chosenMove, nextBoard, cache;
+        if (Math.random() < epsilon) {
+          chosenMove = moves[Math.floor(Math.random() * moves.length)];
+          nextBoard = applyMove(board, chosenMove);
+          cache = nbo.forward(nbo.encodeBoard(nextBoard, isBlack)).cache;
+        } else {
+          let bestVal = -999.0;
+          chosenMove = moves[0];
+          for (const m of moves) {
+            const nb = applyMove(board, m);
+            const fwd = nbo.forward(nbo.encodeBoard(nb, isBlack));
+            const vTot = fwd.out + stepRewardForPerspective(m, isBlack);
+            if (vTot > bestVal) {
+              bestVal = vTot;
+              chosenMove = m;
+              cache = fwd.cache;
+              nextBoard = nb;
+            }
+          }
+        }
+
+        const oppMoves = getValidMoves(nextBoard, !isBlack);
+        if (oppMoves.length === 0) {
+          nbo.trainStep(cache, 1.0);
+          nbo.deltaGames++;
+          return { winner: isBlack ? "BLACK" : "WHITE", board: nextBoard };
+        }
+
+        let oppBest = -999.0;
+        let oppPenalty = 0.0;
+        const limit = Math.min(4, oppMoves.length);
+        for (let i = 0; i < limit; i++) {
+          const om = oppMoves[i];
+          const onb = applyMove(nextBoard, om);
+          const ov = nbo.predict(onb, !isBlack) + stepRewardForPerspective(om, !isBlack);
+          if (ov > oppBest) {
+            oppBest = ov;
+            oppPenalty = stepRewardForPerspective(om, isBlack);
+          }
+        }
+
+        let tdTarget = stepRewardForPerspective(chosenMove, isBlack) + oppPenalty - nbo.gamma * oppBest;
+        tdTarget = Math.max(-1.0, Math.min(1.0, tdTarget));
+        nbo.trainStep(cache, tdTarget);
+
+        board = nextBoard;
+        isBlack = !isBlack;
+      }
+
+      nbo.deltaGames++;
+      let blackMat = 0, whiteMat = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const cell = board[r][c];
+          if (cell < 0) blackMat += (cell === BLACK_KING ? 2.5 : 1.0);
+          else if (cell > 0) whiteMat += (cell === WHITE_KING ? 2.5 : 1.0);
+        }
+      }
+      if (blackMat > whiteMat + 1.5) return { winner: "BLACK", board };
+      if (whiteMat > blackMat + 1.5) return { winner: "WHITE", board };
+      return { winner: "DRAW", board };
+    }
+
+    let nbo = null;
+    let running = false;
+    let loadPct = 90;
+    let reportEvery = 50;
+    let workerId = 0;
+
+    // Накопитель между батч-отчётами (чтобы не спамить главный поток и не тормозить Intel Atom)
+    let accGames = 0;
+    let accStats = { WHITE: 0, BLACK: 0, DRAW: 0 };
+    let lastBoardCache = null;
+
+    function flushProgress() {
+      if (accGames === 0) return;
+      self.postMessage({
+        type: "progress",
+        workerId,
+        batchGames: accGames,
+        deltaGames: nbo.deltaGames,
+        stats: { WHITE: accStats.WHITE, BLACK: accStats.BLACK, DRAW: accStats.DRAW },
+        lastBoard: lastBoardCache
+      });
+      accGames = 0;
+      accStats.WHITE = 0;
+      accStats.BLACK = 0;
+      accStats.DRAW = 0;
+    }
+
+    function runLoop() {
+      if (!running || !nbo) return;
+      const t0 = performance.now();
+      // Увеличенный рабочий квант (до 120мс при 100%), чтобы меньше тратить время на таймеры
+      const workBudgetMs = Math.max(8, Math.round((loadPct / 100) * 120));
+
+      while (running && (performance.now() - t0) < workBudgetMs) {
+        const effectiveGames = nbo.totalGames + nbo.deltaGames;
+        const eps = Math.max(0.05, 0.25 * Math.exp(-effectiveGames / 600.0));
+        const res = playFastRLGame(nbo, eps);
+        accStats[res.winner]++;
+        accGames++;
+        lastBoardCache = res.board;
+
+        if (accGames >= reportEvery) {
+          flushProgress();
+        }
+      }
+
+      const workElapsed = performance.now() - t0;
+      const sleepMs = loadPct >= 100 ? 0 : Math.max(1, Math.round(workElapsed * ((100 - loadPct) / loadPct)));
+      setTimeout(runLoop, sleepMs);
+    }
+
+    self.onmessage = function(e) {
+      const msg = e.data;
+      if (msg.type === "start") {
+        workerId = msg.workerId;
+        loadPct = msg.loadPct;
+        reportEvery = msg.reportEvery || 50;
+        accGames = 0;
+        accStats = { WHITE: 0, BLACK: 0, DRAW: 0 };
+        nbo = new WorkerNBO(msg.weights);
+        running = true;
+        runLoop();
+      } else if (msg.type === "setLoad") {
+        loadPct = msg.loadPct;
+      } else if (msg.type === "setReportEvery") {
+        reportEvery = Math.max(10, msg.reportEvery || 50);
+      } else if (msg.type === "syncWeights") {
+        if (nbo && msg.weights) {
+          nbo.w1 = msg.weights.w1;
+          nbo.b1 = msg.weights.b1;
+          nbo.w2 = msg.weights.w2;
+          nbo.b2 = msg.weights.b2;
+          nbo.w3 = msg.weights.w3;
+          nbo.b3 = msg.weights.b3;
+          nbo.totalGames = msg.weights.games_played || 0;
+          nbo.deltaGames = 0;
+        }
+      } else if (msg.type === "stopAndExport") {
+        running = false;
+        flushProgress();
+        if (nbo) {
+          self.postMessage({
+            type: "snapshot",
+            workerId,
+            deltaGames: nbo.deltaGames,
+            w1: nbo.w1,
+            b1: nbo.b1,
+            w2: nbo.w2,
+            b2: nbo.b2,
+            w3: nbo.w3,
+            b3: nbo.b3
+          });
+        }
+      } else if (msg.type === "requestSnapshot") {
+        flushProgress();
+        if (nbo) {
+          self.postMessage({
+            type: "snapshot",
+            workerId,
+            interim: true,
+            deltaGames: nbo.deltaGames,
+            w1: nbo.w1,
+            b1: nbo.b1,
+            w2: nbo.w2,
+            b2: nbo.b2,
+            w3: nbo.w3,
+            b3: nbo.b3
+          });
+        }
+      }
+    };
+  `;
+  const blob = new Blob([workerSource], { type: "application/javascript" });
+  return new Worker(URL.createObjectURL(blob));
+}
+
+// ==========================================
+// 5. ДВИЖОК ШАШЕК И МИНИМАКС (ДЛЯ ИГРЫ И ПОДСКАЗОК)
+// ==========================================
+class CheckersAI {
+  constructor(depth = 4, mode = "easy") {
+    this.depth = depth;
+    this.mode = mode;
+    this.tt = new Map();
+    this.deadline = null;
+    this.nbo = new NBONeuralNet();
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    this.tt.clear();
+    if (mode === "easy") this.depth = 4;
+    else if (mode === "medium") this.depth = 6;
+    else if (mode === "hard") this.depth = 16;
+    else if (mode === "nbo") this.depth = 3;
+  }
+
+  evaluateMoveRewards(moveInfo) {
+    let score = 0;
+    const { is_black, captured, promoted, step_forward } = moveInfo;
+    if (is_black) {
+      for (const [r] of captured) score += 10 + (7 - r);
+      if (step_forward) score += 1;
+      if (promoted) score += 100;
+    } else {
+      // Ворожа шашка убила шашку ШІ: -2 очка за кожну збиту фігуру
+      score -= 2 * captured.length;
+      if (step_forward) score -= 1;
+      if (promoted) score -= 100;
+    }
+    return score;
+  }
+
+  evaluatePositional(board) {
+    if (this.mode === "nbo") {
+      return this.nbo.predict(board, true) * 65.0;
+    }
+    if (this.mode === "easy") return 0.0;
+
+    let posScore = 0.0;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const piece = board[r][c];
+        if (piece === EMPTY) continue;
+        const isBlack = piece < 0;
+        const isKing = Math.abs(piece) === 2;
+
+        if ((r === 3 || r === 4) && (c === 3 || c === 4)) {
+          posScore += isBlack ? 2.5 : -2.5;
+        }
+        if (isBlack && !isKing && r === 0) posScore += 2.0;
+        else if (!isBlack && !isKing && r === 7) posScore -= 2.0;
+
+        if (isBlack && !isKing) {
+          let threat = (r / 7.0) * 4.0;
+          if (r >= 5) threat += 2.5;
+          posScore += threat;
+        } else if (!isBlack && !isKing) {
+          const distToKing = 7 - r;
+          let threat = ((7 - distToKing) / 7.0) * 4.0;
+          if (r <= 2) threat += 2.5;
+          posScore -= threat;
+        }
+      }
+    }
+    return posScore;
+  }
+
+  _findCaptureChains(board, startPos, curPos, isBlack, isKing, capturedSoFar, pathSoFar) {
+    const [r, c] = curPos;
+    let foundContinuation = false;
+    const results = [];
+    const dirs = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+    const isEnemy = (p) => isBlack ? (p === WHITE_PAWN || p === WHITE_KING) : (p === BLACK_PAWN || p === BLACK_KING);
+    const isCaptured = (nr, nc) => capturedSoFar.some(([cr, cc]) => cr === nr && cc === nc);
+
+    for (const [dr, dc] of dirs) {
+      if (!isKing) {
+        const nr = r + dr, nc = c + dc;
+        const jr = r + 2 * dr, jc = c + 2 * dc;
+        if (jr >= 0 && jr < 8 && jc >= 0 && jc < 8) {
+          if (isEnemy(board[nr][nc]) && !isCaptured(nr, nc) && board[jr][jc] === EMPTY) {
+            foundContinuation = true;
+            const savedEnemy = board[nr][nc];
+            const savedPiece = board[r][c];
+            board[r][c] = EMPTY;
+            board[nr][nc] = EMPTY;
+            board[jr][jc] = savedPiece;
+
+            const promotedNow = (isBlack && jr === 7) || (!isBlack && jr === 0);
+            const subChains = this._findCaptureChains(
+              board, startPos, [jr, jc], isBlack, isKing || promotedNow,
+              [...capturedSoFar, [nr, nc]], [...pathSoFar, [jr, jc]]
+            );
+
+            board[jr][jc] = EMPTY;
+            board[nr][nc] = savedEnemy;
+            board[r][c] = savedPiece;
+
+            for (const chain of subChains) {
+              chain.promoted = chain.promoted || promotedNow;
+              results.push(chain);
+            }
+          }
+        }
+      } else {
+        let dist = 1;
+        while (true) {
+          const nr = r + dist * dr, nc = c + dist * dc;
+          if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8) break;
+          const cell = board[nr][nc];
+          if (cell !== EMPTY && !isCaptured(nr, nc)) {
+            if (isEnemy(cell)) {
+              let landDist = 1;
+              while (true) {
+                const jr = nr + landDist * dr, jc = nc + landDist * dc;
+                if (jr < 0 || jr >= 8 || jc < 0 || jc >= 8) break;
+                if (board[jr][jc] !== EMPTY && !(jr === r && jc === c)) break;
+
+                foundContinuation = true;
+                const savedEnemy = board[nr][nc];
+                const savedPiece = board[r][c];
+                board[r][c] = EMPTY;
+                board[nr][nc] = EMPTY;
+                board[jr][jc] = savedPiece;
+
+                const subChains = this._findCaptureChains(
+                  board, startPos, [jr, jc], isBlack, true,
+                  [...capturedSoFar, [nr, nc]], [...pathSoFar, [jr, jc]]
+                );
+
+                board[jr][jc] = EMPTY;
+                board[nr][nc] = savedEnemy;
+                board[r][c] = savedPiece;
+
+                results.push(...subChains);
+                landDist++;
+              }
+            }
+            break;
+          }
+          dist++;
+        }
+      }
+    }
+
+    if (!foundContinuation && capturedSoFar.length > 0) {
+      results.push({
+        from: startPos,
+        to: curPos,
+        path: pathSoFar,
+        captured: capturedSoFar,
+        is_black: isBlack,
+        step_forward: false,
+        promoted: false
+      });
+    }
+    return results;
+  }
+
+  getValidMoves(board, isBlack) {
+    const moves = [];
+    const captures = [];
+    const isMine = (p) => isBlack ? (p < 0) : (p > 0);
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const piece = board[r][c];
+        if (!isMine(piece)) continue;
+        const chains = this._findCaptureChains(board, [r, c], [r, c], isBlack, Math.abs(piece) === 2, [], []);
+        captures.push(...chains);
+      }
+    }
+
+    if (captures.length > 0) {
+      captures.sort((a, b) => (b.captured.length * 100 + (b.promoted ? 100 : 0)) - (a.captured.length * 100 + (a.promoted ? 100 : 0)));
+      return captures;
+    }
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const piece = board[r][c];
+        if (!isMine(piece)) continue;
+        if (Math.abs(piece) !== 2) {
+          const dirs = isBlack ? [[1, -1], [1, 1]] : [[-1, -1], [-1, 1]];
+          for (const [dr, dc] of dirs) {
+            const nr = r + dr, nc = c + dc;
+            if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && board[nr][nc] === EMPTY) {
+              moves.push({
+                from: [r, c], to: [nr, nc], path: [[nr, nc]], captured: [],
+                is_black: isBlack, step_forward: true,
+                promoted: (isBlack && nr === 7) || (!isBlack && nr === 0)
+              });
+            }
+          }
+        } else {
+          for (const [dr, dc] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+            let dist = 1;
+            while (true) {
+              const nr = r + dist * dr, nc = c + dist * dc;
+              if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8 || board[nr][nc] !== EMPTY) break;
+              moves.push({
+                from: [r, c], to: [nr, nc], path: [[nr, nc]], captured: [],
+                is_black: isBlack, step_forward: (isBlack && dr > 0) || (!isBlack && dr < 0),
+                promoted: false
+              });
+              dist++;
+            }
+          }
+        }
+      }
+    }
+
+    moves.sort((a, b) => ((b.promoted ? 100 : 0) + (b.step_forward ? 10 : 0)) - ((a.promoted ? 100 : 0) + (a.step_forward ? 10 : 0)));
+    return moves;
+  }
+
+  applyMove(board, move) {
+    const nb = board.map(row => row.slice());
+    const [r1, c1] = move.from;
+    const [r2, c2] = move.to;
+    let piece = nb[r1][c1];
+    nb[r1][c1] = EMPTY;
+    for (const [cr, cc] of move.captured) nb[cr][cc] = EMPTY;
+    if (move.promoted) piece = piece < 0 ? BLACK_KING : WHITE_KING;
+    nb[r2][c2] = piece;
+    return nb;
+  }
+
+  _boardKey(board, depth, isBlackTurn) {
+    let s = `${depth}|${isBlackTurn ? 1 : 0}|`;
+    for (let r = 0; r < 8; r++) s += board[r].join(",");
+    return s;
+  }
+
+  minimax(board, depth, alpha, beta, isBlackTurn, currentScore) {
+    if (this.deadline !== null && performance.now() > this.deadline) {
+      return { score: currentScore + this.evaluatePositional(board), move: null };
+    }
+
+    const moves = this.getValidMoves(board, isBlackTurn);
+    if (moves.length === 0) {
+      return { score: currentScore + (isBlackTurn ? -10000.0 : 10000.0), move: null };
+    }
+    if (depth === 0) {
+      return { score: currentScore + this.evaluatePositional(board), move: null };
+    }
+
+    const key = this._boardKey(board, depth, isBlackTurn);
+    if (this.tt.has(key)) return this.tt.get(key);
+
+    let bestMove = null;
+    let result;
+    if (isBlackTurn) {
+      let maxEval = -Infinity;
+      for (const move of moves) {
+        const reward = this.evaluateMoveRewards(move);
+        const nextBoard = this.applyMove(board, move);
+        const ev = this.minimax(nextBoard, depth - 1, alpha, beta, false, currentScore + reward).score;
+        if (ev > maxEval) { maxEval = ev; bestMove = move; }
+        alpha = Math.max(alpha, ev);
+        if (beta <= alpha) break;
+      }
+      result = { score: maxEval, move: bestMove };
+    } else {
+      let minEval = Infinity;
+      for (const move of moves) {
+        const reward = this.evaluateMoveRewards(move);
+        const nextBoard = this.applyMove(board, move);
+        const ev = this.minimax(nextBoard, depth - 1, alpha, beta, true, currentScore + reward).score;
+        if (ev < minEval) { minEval = ev; bestMove = move; }
+        beta = Math.min(beta, ev);
+        if (beta <= alpha) break;
+      }
+      result = { score: minEval, move: bestMove };
+    }
+
+    if (this.tt.size < 120000) this.tt.set(key, result);
+    return result;
+  }
+
+  chooseMove(board, isBlackTurn) {
+    this.tt.clear();
+    if (this.mode === "hard") {
+      this.deadline = performance.now() + 2500;
+      let best = this.minimax(board, 2, -Infinity, Infinity, isBlackTurn, 0);
+      for (let d = 4; d <= this.depth; d += 2) {
+        if (performance.now() > this.deadline) break;
+        const res = this.minimax(board, d, -Infinity, Infinity, isBlackTurn, 0);
+        if (res.move) best = res;
+      }
+      this.deadline = null;
+      return best;
+    }
+    this.deadline = null;
+    return this.minimax(board, this.depth, -Infinity, Infinity, isBlackTurn, 0);
+  }
+}
+
+// ==========================================
+// 6. ГЛАВНОЕ ПРИЛОЖЕНИЕ + ЕДИНЫЙ ПУЛ НАСТРОЕК + УСКОРЕНИЕ ДЛЯ ATOM
+// ==========================================
+class CheckersApp {
+  constructor() {
+    this.config = new GameConfigStore();
+    this.ai = new CheckersAI(4, "easy");
+
+    this.modeKeys = {
+      easy: "mode_easy",
+      medium: "mode_medium",
+      hard: "mode_hard",
+      nbo: "mode_nbo",
+      train_nbo: "mode_train_nbo",
+      pvp: "mode_pvp"
+    };
+
+    this.mode = "easy";
+    this.playerSide = this.config.data.player_side === "BLACK" ? "BLACK" : "WHITE";
+    this.board = this.initBoard();
+    this.turn = "WHITE";
+    this.isAnimating = false;
+    this.isTraining = false;
+    this.selected = null;
+    this.validMoves = this.ai.getValidMoves(this.board, false);
+    this.hintMove = null;
+    this.cellSize = 70;
+
+    // Многопоточный кластер Web Workers и параметры производительности
+    this.maxHwCores = Math.max(2, Math.min(32, navigator.hardwareConcurrency || 8));
+    this.selectedCores = Math.min(this.maxHwCores, Math.max(1, this.config.data.worker_cores || 4));
+    this.cpuLoadPct = Math.min(100, Math.max(10, this.config.data.cpu_load_pct || 90));
+    this.reportEveryGames = Math.min(500, Math.max(10, this.config.data.report_every_games || 50));
+    this.uiRenderIntervalMs = Number(this.config.data.ui_render_interval_ms ?? 1500);
+    this.syncIntervalMs = Number(this.config.data.sync_interval_ms ?? 30000);
+
+    this.workers = [];
+    this.pendingSnapshots = [];
+    this.stoppingCluster = false;
+    this.baseGamesAtTrainStart = 0;
+    this.trainStats = { WHITE: 0, BLACK: 0, DRAW: 0, totalBatch: 0, startTime: 0 };
+    this._interimMergeTimer = null;
+    this._lastBoardRenderTime = 0;
+
+    // Журнал ходов текущей партии
+    this.moveHistory = [];
+    this.savedMatches = this.loadMatchHistory();
+    this.lastMatchSummary = "";
+
+    this.bindDOM();
+    this.initSettingsControls();
+    this.applyLanguage();
+    this.resizeCanvas();
+    this.resetBoard();
+  }
+
+  bindDOM() {
+    // Верхняя панель и доска
+    this.modeSelect = document.getElementById("modeSelect");
+    this.swapBtn = document.getElementById("swapBtn");
+    this.settingsBtn = document.getElementById("settingsBtn");
+    this.fsBtn = document.getElementById("fsBtn");
+    this.statusLabel = document.getElementById("statusLabel");
+    this.nboInfoLabel = document.getElementById("nboInfoLabel");
+    this.liveLogStrip = document.getElementById("liveLogStrip");
+    this.hintBtn = document.getElementById("hintBtn");
+    this.resetBtn = document.getElementById("resetBtn");
+    this.boardContainer = document.getElementById("boardContainer");
+    this.canvas = document.getElementById("boardCanvas");
+    this.ctx = this.canvas.getContext("2d");
+
+    // Модальное окно настроек
+    this.settingsModal = document.getElementById("settingsModal");
+    this.closeSettingsBtn = document.getElementById("closeSettingsBtn");
+    this.langSelect = document.getElementById("langSelect");
+
+    this.coresSlider = document.getElementById("coresSlider");
+    this.coresVal = document.getElementById("coresVal");
+    this.loadSlider = document.getElementById("loadSlider");
+    this.loadVal = document.getElementById("loadVal");
+    this.eqVisualizer = document.getElementById("eqVisualizer");
+    this.batchReportSlider = document.getElementById("batchReportSlider");
+    this.batchReportVal = document.getElementById("batchReportVal");
+    this.uiRenderModeSelect = document.getElementById("uiRenderModeSelect");
+    this.syncIntervalSelect = document.getElementById("syncIntervalSelect");
+    this.mergeNowBtn = document.getElementById("mergeNowBtn");
+
+    this.exportWeightsBtn = document.getElementById("exportWeightsBtn");
+    this.importWeightsBtn = document.getElementById("importWeightsBtn");
+    this.weightsFileInput = document.getElementById("weightsFileInput");
+    this.reviewModalBtn = document.getElementById("reviewModalBtn");
+
+    // Модалка разбора катки
+    this.reviewModal = document.getElementById("reviewModal");
+    this.closeModalBtn = document.getElementById("closeModalBtn");
+    this.matchLogArea = document.getElementById("matchLogArea");
+    this.copyPromptBtn = document.getElementById("copyPromptBtn");
+    this.downloadHistoryBtn = document.getElementById("downloadHistoryBtn");
+    this.geminiApiKeyInput = document.getElementById("geminiApiKeyInput");
+    this.askGeminiBtn = document.getElementById("askGeminiBtn");
+    this.geminiResponseBox = document.getElementById("geminiResponseBox");
+
+    this.langSelect.value = this.config.data.language;
+    this.geminiApiKeyInput.value = this.config.data.gemini_api_key || "";
+
+    // Основные события
+    this.modeSelect.addEventListener("change", () => this.onModeChange(this.modeSelect.value));
+    this.swapBtn.addEventListener("click", () => this.swapSides());
+    this.fsBtn.addEventListener("click", () => this.toggleFullscreen());
+    this.hintBtn.addEventListener("click", () => this.showHint());
+    this.resetBtn.addEventListener("click", () => {
+      if (this.isTraining) this.stopMultiCoreTraining();
+      else this.resetBoard();
+    });
+
+    // Открытие/закрытие настроек
+    this.settingsBtn.addEventListener("click", () => this.settingsModal.classList.add("open"));
+    this.closeSettingsBtn.addEventListener("click", () => this.settingsModal.classList.remove("open"));
+    this.settingsModal.addEventListener("click", (e) => {
+      if (e.target === this.settingsModal) this.settingsModal.classList.remove("open");
+    });
+
+    this.langSelect.addEventListener("change", () => {
+      this.config.data.language = this.langSelect.value;
+      this.config.save();
+      this.applyLanguage();
+    });
+
+    this.canvas.addEventListener("pointerdown", (e) => this.onCanvasClick(e));
+    window.addEventListener("resize", () => this.resizeCanvas());
+
+    // Экспорт / импорт весов NBO
+    this.exportWeightsBtn.addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(this.ai.nbo.exportJSONObject())], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `nbo_weights_${this.ai.nbo.gamesPlayed}games.json`;
+      a.click();
+    });
+
+    this.importWeightsBtn.addEventListener("click", () => this.weightsFileInput.click());
+    this.weightsFileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          this.ai.nbo.importJSONObject(JSON.parse(reader.result));
+          this.updateNBOInfoLabel();
+          alert(`✅ Веса NBO загружены! Опыт: ${this.ai.nbo.gamesPlayed} партий.`);
+        } catch (err) {
+          alert("❌ Ошибка чтения файла весов: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // Разбор катки
+    this.reviewModalBtn.addEventListener("click", () => {
+      this.settingsModal.classList.remove("open");
+      this.openReviewModal();
+    });
+    this.closeModalBtn.addEventListener("click", () => this.reviewModal.classList.remove("open"));
+    this.copyPromptBtn.addEventListener("click", () => {
+      navigator.clipboard.writeText(this.matchLogArea.value);
+      this.copyPromptBtn.textContent = "✅ Скопировано!";
+      setTimeout(() => { this.copyPromptBtn.textContent = "📋 Скопировать промпт для Gemini"; }, 1800);
+    });
+    this.downloadHistoryBtn.addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(this.savedMatches, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "checkers_match_history.json";
+      a.click();
+    });
+    this.geminiApiKeyInput.addEventListener("input", () => {
+      this.config.data.gemini_api_key = this.geminiApiKeyInput.value.trim();
+      this.config.save();
+    });
+    this.askGeminiBtn.addEventListener("click", () => this.sendMatchToGeminiAPI());
+  }
+
+  // ==========================================
+  // ЕДИНАЯ ФУНКЦИЯ ИНИЦИАЛИЗАЦИИ ВСЕХ ПАРАМЕТРОВ ПРОИЗВОДИТЕЛЬНОСТИ И УСКОРЕНИЯ
+  // ==========================================
+  initSettingsControls() {
+    this.coresSlider.max = this.maxHwCores;
+    this.coresSlider.value = this.selectedCores;
+    this.loadSlider.value = this.cpuLoadPct;
+    this.batchReportSlider.value = this.reportEveryGames;
+    this.batchReportVal.textContent = String(this.reportEveryGames);
+    this.uiRenderModeSelect.value = String(this.uiRenderIntervalMs);
+    this.syncIntervalSelect.value = String(this.syncIntervalMs);
+
+    // 1. Количество ядер
+    this.coresSlider.addEventListener("input", () => {
+      this.selectedCores = parseInt(this.coresSlider.value, 10);
+      this.config.data.worker_cores = this.selectedCores;
+      this.config.save();
+      this.renderEqualizer();
+      if (this.isTraining) {
+        this.restartClusterWithNewCoreCount();
+      }
+    });
+
+    // 2. Мощность нагрузки CPU
+    this.loadSlider.addEventListener("input", () => {
+      this.cpuLoadPct = parseInt(this.loadSlider.value, 10);
+      this.config.data.cpu_load_pct = this.cpuLoadPct;
+      this.config.save();
+      this.renderEqualizer();
+      for (const w of this.workers) {
+        w.postMessage({ type: "setLoad", loadPct: this.cpuLoadPct });
+      }
+    });
+
+    // 3. Частота отчётов воркера (по умолчанию 50 игр вместо каждой 10-й)
+    this.batchReportSlider.addEventListener("input", () => {
+      this.reportEveryGames = parseInt(this.batchReportSlider.value, 10);
+      this.batchReportVal.textContent = String(this.reportEveryGames);
+      this.config.data.report_every_games = this.reportEveryGames;
+      this.config.save();
+      for (const w of this.workers) {
+        w.postMessage({ type: "setReportEvery", reportEvery: this.reportEveryGames });
+      }
+    });
+
+    // 4. Троттлинг перерисовки Canvas (защита от 0.33 FPS на Intel Atom)
+    this.uiRenderModeSelect.addEventListener("change", () => {
+      this.uiRenderIntervalMs = parseInt(this.uiRenderModeSelect.value, 10);
+      this.config.data.ui_render_interval_ms = this.uiRenderIntervalMs;
+      this.config.save();
+    });
+
+    // 5. Интервал авто-слияния FedAvg
+    this.syncIntervalSelect.addEventListener("change", () => {
+      this.syncIntervalMs = parseInt(this.syncIntervalSelect.value, 10);
+      this.config.data.sync_interval_ms = this.syncIntervalMs;
+      this.config.save();
+      if (this.isTraining) {
+        this.setupInterimMergeTimer();
+      }
+    });
+
+    // 6. Ручное слияние прямо сейчас
+    this.mergeNowBtn.addEventListener("click", () => {
+      if (this.isTraining) this.triggerInterimSyncAndMerge();
+    });
+
+    this.renderEqualizer();
+  }
+
+  renderEqualizer() {
+    this.coresVal.textContent = `${this.selectedCores} / ${this.maxHwCores}`;
+    this.loadVal.textContent = `${this.cpuLoadPct}%`;
+
+    this.eqVisualizer.innerHTML = "";
+    const barCount = Math.min(16, this.maxHwCores);
+    for (let i = 0; i < barCount; i++) {
+      const bar = document.createElement("div");
+      bar.className = "eq-bar";
+      const isCoreActive = i < Math.round((this.selectedCores / this.maxHwCores) * barCount);
+      if (isCoreActive) {
+        const h = Math.max(4, Math.round((this.cpuLoadPct / 100) * 14));
+        bar.style.height = `${h}px`;
+        if (this.cpuLoadPct >= 90) bar.classList.add("max");
+        else if (this.cpuLoadPct >= 65) bar.classList.add("high");
+        else bar.classList.add("active");
+      } else {
+        bar.style.height = "3px";
+      }
+      this.eqVisualizer.appendChild(bar);
+    }
+  }
+
+  setupInterimMergeTimer() {
+    if (this._interimMergeTimer) {
+      clearInterval(this._interimMergeTimer);
+      this._interimMergeTimer = null;
+    }
+    if (this.syncIntervalMs > 0) {
+      this._interimMergeTimer = setInterval(() => {
+        if (this.isTraining && !this.stoppingCluster && this.workers.length > 1) {
+          this.triggerInterimSyncAndMerge();
+        }
+      }, this.syncIntervalMs);
+    }
+  }
+
+  // ==========================================
+  // ЗАПУСК, ОСТАНОВКА И СЛИЯНИЕ МНОГОПОТОЧНОГО ОБУЧЕНИЯ
+  // ==========================================
+  startMultiCoreTraining() {
+    if (this.isTraining) return;
+    this.isTraining = true;
+    this.stoppingCluster = false;
+    this.selected = null;
+    this.hintMove = null;
+    this._lastBoardRenderTime = 0;
+    this.mergeNowBtn.style.display = "inline-block";
+
+    this.resetBtn.textContent = this.config.tr("stop_train_btn");
+    this.resetBtn.classList.add("btn-stop");
+
+    this.statusLabel.style.color = "#ffd700";
+    this.statusLabel.textContent = this.config.tr("train_starting", {
+      cores: this.selectedCores,
+      load: this.cpuLoadPct,
+      batch: this.reportEveryGames
+    });
+
+    this.spawnWorkers();
+    this.setupInterimMergeTimer();
+  }
+
+  spawnWorkers() {
+    this.terminateAllWorkers();
+    this.baseGamesAtTrainStart = this.ai.nbo.gamesPlayed;
+    this.trainStats = {
+      WHITE: 0,
+      BLACK: 0,
+      DRAW: 0,
+      totalBatch: 0,
+      startTime: performance.now(),
+      workerDeltas: new Array(this.selectedCores).fill(0)
+    };
+
+    const baseWeights = this.ai.nbo.exportJSONObject();
+
+    for (let i = 0; i < this.selectedCores; i++) {
+      const worker = createNBOTrainingWorker();
+      worker.onmessage = (e) => this.handleWorkerMessage(e.data);
+      worker.postMessage({
+        type: "start",
+        workerId: i,
+        loadPct: this.cpuLoadPct,
+        reportEvery: this.reportEveryGames,
+        weights: baseWeights
+      });
+      this.workers.push(worker);
+    }
+  }
+
+  handleWorkerMessage(msg) {
+    if (msg.type === "progress") {
+      if (!this.isTraining || this.stoppingCluster) return;
+
+      this.trainStats.WHITE += msg.stats.WHITE;
+      this.trainStats.BLACK += msg.stats.BLACK;
+      this.trainStats.DRAW += msg.stats.DRAW;
+      this.trainStats.totalBatch += msg.batchGames;
+      this.trainStats.workerDeltas[msg.workerId] = msg.deltaGames;
+
+      // Троттлинг перерисовки доски: не грузим CPU/GPU на каждом пакете (особенно важно для Intel Atom)
+      const now = performance.now();
+      if (
+        msg.lastBoard &&
+        this.uiRenderIntervalMs > 0 &&
+        (now - this._lastBoardRenderTime) >= this.uiRenderIntervalMs
+      ) {
+        this._lastBoardRenderTime = now;
+        this.board = msg.lastBoard;
+        this.drawBoard();
+      }
+
+      const elapsedSec = Math.max(0.05, (now - this.trainStats.startTime) / 1000);
+      const speed = (this.trainStats.totalBatch / elapsedSec).toFixed(1);
+      const totalDelta = this.trainStats.workerDeltas.reduce((a, b) => a + b, 0);
+      const liveTotalGames = this.baseGamesAtTrainStart + totalDelta;
+
+      this.statusLabel.style.color = "#ffd700";
+      this.statusLabel.textContent = this.config.tr("train_stats", {
+        cores: this.selectedCores,
+        load: this.cpuLoadPct,
+        speed,
+        white: this.trainStats.WHITE,
+        black: this.trainStats.BLACK,
+        draw: this.trainStats.DRAW
+      });
+
+      this.nboInfoLabel.textContent = this.config.tr("nbo_info", {
+        games: liveTotalGames,
+        side: this.sideLabel(this.playerSide),
+        extra: this.config.tr("nbo_autosave")
+      });
+    } else if (msg.type === "snapshot") {
+      this.pendingSnapshots.push(msg);
+
+      if (this.pendingSnapshots.length >= this.workers.length) {
+        const snapshots = this.pendingSnapshots.slice();
+        this.pendingSnapshots = [];
+
+        this.ai.nbo.mergeWorkerSnapshots(snapshots, this.baseGamesAtTrainStart);
+
+        if (msg.interim && this.isTraining && !this.stoppingCluster) {
+          this.baseGamesAtTrainStart = this.ai.nbo.gamesPlayed;
+          this.trainStats.workerDeltas.fill(0);
+          const mergedWeights = this.ai.nbo.exportJSONObject();
+          for (const w of this.workers) {
+            w.postMessage({ type: "syncWeights", weights: mergedWeights });
+          }
+          this.updateNBOInfoLabel();
+        } else if (this.stoppingCluster) {
+          const mergedCoresCount = this.workers.length;
+          this.terminateAllWorkers();
+          this.isTraining = false;
+          this.stoppingCluster = false;
+          if (this._interimMergeTimer) {
+            clearInterval(this._interimMergeTimer);
+            this._interimMergeTimer = null;
+          }
+
+          this.mergeNowBtn.style.display = "none";
+          this.resetBtn.textContent = this.config.tr("reset_btn");
+          this.resetBtn.classList.remove("btn-stop");
+
+          if (this.mode === "train_nbo") {
+            this.mode = "nbo";
+            this.modeSelect.value = "nbo";
+            this.ai.setMode("nbo");
+          }
+
+          this.updateNBOInfoLabel();
+          this.resetBoard();
+          this.statusLabel.style.color = "#00ff88";
+          this.statusLabel.textContent = this.config.tr("merged_toast", {
+            cores: mergedCoresCount,
+            games: this.ai.nbo.gamesPlayed
+          });
+        }
+      }
+    }
+  }
+
+  triggerInterimSyncAndMerge() {
+    if (this.workers.length === 0) return;
+    this.pendingSnapshots = [];
+    for (const w of this.workers) {
+      w.postMessage({ type: "requestSnapshot" });
+    }
+  }
+
+  restartClusterWithNewCoreCount() {
+    if (this.workers.length === 0) {
+      this.spawnWorkers();
+      return;
+    }
+    this.pendingSnapshots = [];
+    const oldWorkers = this.workers.slice();
+    let collected = [];
+
+    for (const w of oldWorkers) {
+      w.onmessage = (e) => {
+        if (e.data.type === "snapshot") {
+          collected.push(e.data);
+          w.terminate();
+          if (collected.length >= oldWorkers.length) {
+            this.ai.nbo.mergeWorkerSnapshots(collected, this.baseGamesAtTrainStart);
+            this.workers = [];
+            this.spawnWorkers();
+          }
+        }
+      };
+      w.postMessage({ type: "stopAndExport" });
+    }
+  }
+
+  stopMultiCoreTraining() {
+    if (!this.isTraining) return;
+    if (this.workers.length === 0) {
+      this.isTraining = false;
+      return;
+    }
+    this.stoppingCluster = true;
+    this.pendingSnapshots = [];
+    for (const w of this.workers) {
+      w.postMessage({ type: "stopAndExport" });
+    }
+  }
+
+  terminateAllWorkers() {
+    for (const w of this.workers) {
+      try { w.terminate(); } catch (e) {}
+    }
+    this.workers = [];
+  }
+
+  // ==========================================
+  // ЗАПИСЬ ХОДОВ И РАЗБОР С GEMINI
+  // ==========================================
+  posToNotation([r, c]) {
+    const colChar = String.fromCharCode(97 + c);
+    const rowNum = 8 - r;
+    return `${colChar}${rowNum}`;
+  }
+
+  recordMove(side, move, aiEval = null) {
+    const stepNum = this.moveHistory.length + 1;
+    const sep = move.captured.length > 0 ? ":" : "-";
+    const pathStr = [this.posToNotation(move.from), ...move.path.map(p => this.posToNotation(p))].join(sep);
+    const promoStr = move.promoted ? "(👑)" : "";
+    const capStr = move.captured.length > 0 ? ` (взято: ${move.captured.length})` : "";
+    const evalStr = aiEval !== null ? ` [AI eval: ${aiEval >= 0 ? "+" : ""}${aiEval.toFixed(2)}]` : "";
+
+    const entry = `${stepNum}. ${side}: ${pathStr}${promoStr}${capStr}${evalStr}`;
+    this.moveHistory.push(entry);
+
+    const recent = this.moveHistory.slice(-5).join("  |  ");
+    this.liveLogStrip.textContent = `📝 ${recent}`;
+    this.liveLogStrip.scrollLeft = this.liveLogStrip.scrollWidth;
+  }
+
+  buildGeminiPrompt(outcomeText) {
+    const modeLabel = this.config.tr(this.modeKeys[this.mode] || "mode_easy");
+    const movesText = this.moveHistory.length > 0 ? this.moveHistory.join("\n") : "(ходов ещё не было)";
+    return `Привіт, Gemini! Я щойно зіграв партію в шашки (8x8 з летючими дамками та обов'язковим взяттям) у моїй грі Checkers AI + NBO Neural Net.
+Ось дані катки:
+- Режим суперника: ${modeLabel} (NBO досвід: ${this.ai.nbo.gamesPlayed} партій)
+- Моя сторона: ${this.playerSide}
+- Підсумок партії: ${outcomeText}
+- Усього півходів: ${this.moveHistory.length}
+
+Повний запис ходів (нотація a1-h8, ':' означає взяття, '(👑)' — перетворення на дамку):
+${movesText}
+
+Зроби живий, чесний розбір цієї катки:
+1. Оціни, наскільки топ зіграв я і наскільки топ зіграла спец-модель / ШІ.
+2. Назви 2-3 найкращі ходи або комбінації в партії.
+3. Вкажи на головні помилки чи зівки (якщо були) і як можна було зіграти сильніше.
+4. Дай підсумковий рейтинг моєї гри за 10-бальною шкалою.`;
+  }
+
+  onMatchFinished(outcomeText) {
+    this.lastMatchSummary = this.buildGeminiPrompt(outcomeText);
+    this.savedMatches.unshift({
+      date: new Date().toISOString(),
+      mode: this.mode,
+      playerSide: this.playerSide,
+      nboExperience: this.ai.nbo.gamesPlayed,
+      outcome: outcomeText,
+      moves: this.moveHistory.slice()
+    });
+    if (this.savedMatches.length > 50) this.savedMatches.length = 50;
+    try {
+      localStorage.setItem("checkers_match_history", JSON.stringify(this.savedMatches));
+    } catch (e) {}
+
+    setTimeout(() => this.openReviewModal(outcomeText), 650);
+  }
+
+  openReviewModal(outcomeText = "Партия в процессе") {
+    this.matchLogArea.value = this.lastMatchSummary || this.buildGeminiPrompt(outcomeText);
+    this.reviewModal.classList.add("open");
+  }
+
+  async sendMatchToGeminiAPI() {
+    const apiKey = this.geminiApiKeyInput.value.trim();
+    if (!apiKey) {
+      this.geminiResponseBox.textContent = "⚠️ Вставь свой Gemini API Key в поле выше (или просто нажми «Скопировать промпт» и вставь в чат!).";
+      return;
+    }
+
+    this.askGeminiBtn.disabled = true;
+    this.geminiResponseBox.textContent = "⏳ Отправляю партию в Gemini 2.5 Flash на разбор...";
+
+    try {
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: this.matchLogArea.value }] }]
+          })
+        }
+      );
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error?.message || `HTTP ${resp.status}`);
+      }
+      const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Пустой ответ от модели.";
+      this.geminiResponseBox.textContent = reply;
+    } catch (err) {
+      this.geminiResponseBox.textContent = `❌ Ошибка запроса к Gemini API: ${err.message}\n\nТы всегда можешь нажать «📋 Скопировать промпт для Gemini» и вставить текст прямо в чат!`;
+    } finally {
+      this.askGeminiBtn.disabled = false;
+    }
+  }
+
+  loadMatchHistory() {
+    try {
+      const raw = localStorage.getItem("checkers_match_history");
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  // ==========================================
+  // УПРАВЛЕНИЕ ДОСКОЙ И ИНТЕРФЕЙСОМ
+  // ==========================================
+  sideLabel(side, genitive = false) {
+    if (side === "WHITE") return this.config.tr(genitive ? "side_white_gen" : "side_white");
+    return this.config.tr(genitive ? "side_black_gen" : "side_black");
+  }
+
+  aiName() {
+    return this.mode === "nbo" ? "NBO" : this.config.tr("ai_name_default");
+  }
+
+  updateNBOInfoLabel() {
+    const extra = this.isTraining ? this.config.tr("nbo_autosave") : "";
+    this.nboInfoLabel.textContent = this.config.tr("nbo_info", {
+      games: this.ai.nbo.gamesPlayed,
+      side: this.sideLabel(this.playerSide),
+      extra
+    });
+  }
+
+  applyLanguage() {
+    document.title = this.config.tr("window_title");
+    document.getElementById("modeLabel").textContent = this.config.tr("mode_label");
+    document.getElementById("langLabel").textContent = this.config.tr("lang_label");
+    document.getElementById("coresLabel").textContent = this.config.tr("cores_lbl");
+    document.getElementById("loadLabel").textContent = this.config.tr("load_lbl");
+    document.getElementById("batchReportLabel").textContent = this.config.tr("batch_report_lbl");
+    this.settingsBtn.textContent = this.config.tr("settings_btn");
+    document.getElementById("settingsModalTitle").textContent = this.config.tr("settings_title");
+
+    const currentVal = this.mode;
+    this.modeSelect.innerHTML = "";
+    for (const [mKey, tKey] of Object.entries(this.modeKeys)) {
+      const opt = document.createElement("option");
+      opt.value = mKey;
+      opt.textContent = this.config.tr(tKey);
+      this.modeSelect.appendChild(opt);
+    }
+    this.modeSelect.value = currentVal;
+
+    this.swapBtn.textContent = this.config.tr("swap_sides", { side: this.sideLabel(this.playerSide) });
+    this.fsBtn.textContent = this.config.tr(document.fullscreenElement ? "fs_to_window" : "fs_to_full");
+    this.hintBtn.textContent = this.config.tr("hint_btn");
+    this.resetBtn.textContent = this.config.tr(this.isTraining ? "stop_train_btn" : "reset_btn");
+    this.updateNBOInfoLabel();
+  }
+
+  toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+    setTimeout(() => {
+      this.fsBtn.textContent = this.config.tr(document.fullscreenElement ? "fs_to_window" : "fs_to_full");
+      this.resizeCanvas();
+    }, 100);
+  }
+
+  resizeCanvas() {
+    const rect = this.boardContainer.getBoundingClientRect();
+    const maxSide = Math.min(rect.width - 16, rect.height - 16, 680);
+    const newCell = Math.max(36, Math.floor(maxSide / 8));
+    this.cellSize = newCell;
+    const dpr = window.devicePixelRatio || 1;
+    const pxSize = this.cellSize * 8;
+    this.canvas.style.width = `${pxSize}px`;
+    this.canvas.style.height = `${pxSize}px`;
+    this.canvas.width = pxSize * dpr;
+    this.canvas.height = pxSize * dpr;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.drawBoard();
+  }
+
+  isBoardFlipped() {
+    return this.playerSide === "BLACK" && !this.isTraining;
+  }
+
+  boardToView(r, c) {
+    return this.isBoardFlipped() ? [7 - r, 7 - c] : [r, c];
+  }
+
+  viewToBoard(vr, vc) {
+    return this.isBoardFlipped() ? [7 - vr, 7 - vc] : [vr, vc];
+  }
+
+  swapSides() {
+    if (this.isAnimating || this.isTraining) return;
+    this.playerSide = this.playerSide === "WHITE" ? "BLACK" : "WHITE";
+    this.config.data.player_side = this.playerSide;
+    this.config.save();
+    this.swapBtn.textContent = this.config.tr("swap_sides", { side: this.sideLabel(this.playerSide) });
+    this.updateNBOInfoLabel();
+    this.resetBoard();
+  }
+
+  onModeChange(newMode) {
+    if (this.isAnimating) return;
+    if (this.isTraining && newMode !== "train_nbo") {
+      this.stopMultiCoreTraining();
+    }
+    this.mode = newMode;
+    if (this.mode === "train_nbo") {
+      this.startMultiCoreTraining();
+      return;
+    }
+    if (this.mode !== "pvp") {
+      this.ai.setMode(this.mode);
+    }
+    this.resetBoard();
+  }
+
+  initBoard() {
+    const b = Array.from({ length: 8 }, () => new Array(8).fill(EMPTY));
+    for (let r = 0; r < 3; r++)
+      for (let c = 0; c < 8; c++)
+        if ((r + c) % 2 === 1) b[r][c] = BLACK_PAWN;
+    for (let r = 5; r < 8; r++)
+      for (let c = 0; c < 8; c++)
+        if ((r + c) % 2 === 1) b[r][c] = WHITE_PAWN;
+    return b;
+  }
+
+  refreshValidMoves() {
+    this.validMoves = this.ai.getValidMoves(this.board, this.turn === "BLACK");
+  }
+
+  resetBoard() {
+    if (this.isAnimating || this.isTraining) return;
+    this.board = this.initBoard();
+    this.turn = "WHITE";
+    this.selected = null;
+    this.hintMove = null;
+    this.moveHistory = [];
+    this.lastMatchSummary = "";
+    this.liveLogStrip.textContent = "📝 Запись партии: ожидание первого хода...";
+    this.refreshValidMoves();
+    this.drawBoard();
+
+    if (this.mode === "pvp") {
+      this.statusLabel.style.color = "#ffffff";
+      this.statusLabel.textContent = this.config.tr("turn_white");
+      return;
+    }
+
+    if (this.playerSide === "BLACK") {
+      this.statusLabel.style.color = "#f5f5f5";
+      this.statusLabel.textContent = this.config.tr("ai_first_move", {
+        ai: this.aiName(),
+        side: this.sideLabel("WHITE")
+      });
+      setTimeout(() => this.triggerAIOnce(), 260);
+    } else {
+      this.statusLabel.style.color = "#ffffff";
+      this.statusLabel.textContent = this.config.tr("your_turn", { side: this.sideLabel("WHITE") });
+    }
+  }
+
+  canSelectCell(r, c) {
+    const piece = this.board[r][c];
+    if (this.mode === "pvp") {
+      return (this.turn === "WHITE" && piece > 0) || (this.turn === "BLACK" && piece < 0);
+    }
+    if (this.turn !== this.playerSide) return false;
+    return (this.playerSide === "WHITE" && piece > 0) || (this.playerSide === "BLACK" && piece < 0);
+  }
+
+  drawBoard(skipCell = null, hiddenPieces = []) {
+    const ctx = this.ctx;
+    const cs = this.cellSize;
+    ctx.clearRect(0, 0, cs * 8, cs * 8);
+
+    const possibleTargets = this.selected
+      ? this.validMoves.filter(m => m.from[0] === this.selected[0] && m.from[1] === this.selected[1]).map(m => m.to)
+      : [];
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const [vr, vc] = this.boardToView(r, c);
+        const x = vc * cs, y = vr * cs;
+
+        let color = (r + c) % 2 === 0 ? "#e6d5b8" : "#5c4033";
+        if (this.selected && this.selected[0] === r && this.selected[1] === c) color = "#2b7a78";
+        else if (possibleTargets.some(([tr, tc]) => tr === r && tc === c)) color = "#2e7d32";
+
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, cs, cs);
+
+        if (vc === 0) {
+          ctx.fillStyle = (r + c) % 2 === 0 ? "#5c4033" : "#e6d5b8";
+          ctx.font = `bold ${Math.max(10, Math.floor(cs * 0.17))}px Consolas`;
+          ctx.fillText(String(8 - r), x + 3, y + Math.max(12, Math.floor(cs * 0.2)));
+        }
+        if (vr === 7) {
+          ctx.fillStyle = (r + c) % 2 === 0 ? "#5c4033" : "#e6d5b8";
+          ctx.font = `bold ${Math.max(10, Math.floor(cs * 0.17))}px Consolas`;
+          ctx.fillText(String.fromCharCode(97 + c), x + cs - Math.max(10, Math.floor(cs * 0.18)), y + cs - 4);
+        }
+
+        if (possibleTargets.some(([tr, tc]) => tr === r && tc === c)) {
+          ctx.beginPath();
+          ctx.arc(x + cs / 2, y + cs / 2, Math.max(5, cs / 8), 0, Math.PI * 2);
+          ctx.fillStyle = "#00ff88";
+          ctx.fill();
+        }
+
+        if (skipCell && skipCell[0] === r && skipCell[1] === c) continue;
+        if (hiddenPieces.some(([hr, hc]) => hr === r && hc === c)) continue;
+
+        const piece = this.board[r][c];
+        if (piece !== EMPTY) this.drawPiece(x, y, piece);
+      }
+    }
+
+    if (this.hintMove) {
+      const [vr1, vc1] = this.boardToView(...this.hintMove.from);
+      const [vr2, vc2] = this.boardToView(...this.hintMove.to);
+      this.drawArrow(
+        vc1 * cs + cs / 2, vr1 * cs + cs / 2,
+        vc2 * cs + cs / 2, vr2 * cs + cs / 2
+      );
+    }
+  }
+
+  drawArrow(x1, y1, x2, y2) {
+    const ctx = this.ctx;
+    const headlen = 14;
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    ctx.strokeStyle = "#ffd700";
+    ctx.fillStyle = "#ffd700";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - headlen * Math.cos(angle - Math.PI / 6), y2 - headlen * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(x2 - headlen * Math.cos(angle + Math.PI / 6), y2 - headlen * Math.sin(angle + Math.PI / 6));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  drawPiece(x, y, piece) {
+    const ctx = this.ctx;
+    const cs = this.cellSize;
+    const cx = x + cs / 2;
+    const cy = y + cs / 2;
+    const radius = cs / 2 - Math.max(5, cs / 8);
+
+    const isWhite = piece > 0;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = isWhite ? "#f7f7f7" : "#1c1c1c";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = isWhite ? "#222222" : "#e0e0e0";
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(4, radius - Math.max(4, cs / 12)), 0, Math.PI * 2);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = isWhite ? "#d0d0d0" : "#444444";
+    ctx.stroke();
+
+    if (Math.abs(piece) === 2) {
+      ctx.font = `bold ${Math.max(14, Math.floor(cs * 0.38))}px Arial`;
+      ctx.fillStyle = isWhite ? "#d49b00" : "#ffd700";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("👑", cx, cy + 1);
+      ctx.textAlign = "start";
+      ctx.textBaseline = "alphabetic";
+    }
+  }
+
+  animateMove(move, onComplete) {
+    this.isAnimating = true;
+    const [rStart, cStart] = move.from;
+    const piece = this.board[rStart][cStart];
+    const waypoints = [move.from, ...move.path];
+    const capturedList = move.captured;
+    const cs = this.cellSize;
+
+    const runSegment = (segIdx) => {
+      if (segIdx >= waypoints.length - 1) {
+        this.board = this.ai.applyMove(this.board, move);
+        this.isAnimating = false;
+        this.drawBoard();
+        onComplete();
+        return;
+      }
+
+      const [vr1, vc1] = this.boardToView(...waypoints[segIdx]);
+      const [vr2, vc2] = this.boardToView(...waypoints[segIdx + 1]);
+      const startX = vc1 * cs, startY = vr1 * cs;
+      const endX = vc2 * cs, endY = vr2 * cs;
+      const alreadyCaptured = capturedList.slice(0, segIdx);
+
+      const duration = 140;
+      const t0 = performance.now();
+
+      const frame = (now) => {
+        const progress = Math.min(1, (now - t0) / duration);
+        this.drawBoard([rStart, cStart], alreadyCaptured);
+        const curX = startX + (endX - startX) * progress;
+        const curY = startY + (endY - startY) * progress;
+        this.drawPiece(curX, curY, piece);
+
+        if (progress < 1) requestAnimationFrame(frame);
+        else runSegment(segIdx + 1);
+      };
+      requestAnimationFrame(frame);
+    };
+
+    runSegment(0);
+  }
+
+  onCanvasClick(e) {
+    if (this.isAnimating || this.isTraining) return;
+    if (this.mode !== "pvp" && this.turn !== this.playerSide) return;
+
+    const rect = this.canvas.getBoundingClientRect();
+    const vc = Math.floor((e.clientX - rect.left) / this.cellSize);
+    const vr = Math.floor((e.clientY - rect.top) / this.cellSize);
+    if (vr < 0 || vr >= 8 || vc < 0 || vc >= 8) return;
+
+    const [r, c] = this.viewToBoard(vr, vc);
+
+    if (this.canSelectCell(r, c)) {
+      this.selected = (this.selected && this.selected[0] === r && this.selected[1] === c) ? null : [r, c];
+      this.drawBoard();
+      return;
+    }
+
+    if (this.selected) {
+      const chosenMove = this.validMoves.find(
+        m => m.from[0] === this.selected[0] && m.from[1] === this.selected[1] && m.to[0] === r && m.to[1] === c
+      );
+
+      if (chosenMove) {
+        const moverSide = this.turn;
+        this.recordMove(moverSide, chosenMove, null);
+        this.selected = null;
+        this.hintMove = null;
+
+        if (this.mode === "pvp") {
+          this.turn = this.turn === "WHITE" ? "BLACK" : "WHITE";
+          this.animateMove(chosenMove, () => this.afterPvPMove());
+        } else {
+          const aiSide = this.playerSide === "WHITE" ? "BLACK" : "WHITE";
+          this.turn = aiSide;
+          this.statusLabel.style.color = "#ffd700";
+          this.statusLabel.textContent = this.config.tr("ai_thinking", {
+            ai: this.aiName(),
+            side: this.sideLabel(aiSide)
+          });
+          this.animateMove(chosenMove, () => this.triggerAIOnce());
+        }
+      } else {
+        this.selected = null;
+        this.drawBoard();
+      }
+    }
+  }
+
+  afterPvPMove() {
+    this.refreshValidMoves();
+    if (this.validMoves.length === 0) {
+      const winner = this.sideLabel(this.turn === "WHITE" ? "BLACK" : "WHITE");
+      const msg = this.config.tr("pvp_win", { winner });
+      this.statusLabel.style.color = "#00ff88";
+      this.statusLabel.textContent = msg;
+      this.onMatchFinished(msg);
+      return;
+    }
+    this.statusLabel.style.color = this.turn === "WHITE" ? "#ffffff" : "#cccccc";
+    this.statusLabel.textContent = this.config.tr(this.turn === "WHITE" ? "turn_white" : "turn_black");
+    this.drawBoard();
+  }
+
+  triggerAIOnce() {
+    if (this.isTraining) return;
+    const aiSide = this.playerSide === "WHITE" ? "BLACK" : "WHITE";
+    const isAiBlack = aiSide === "BLACK";
+    const aiMoves = this.ai.getValidMoves(this.board, isAiBlack);
+
+    if (aiMoves.length === 0) {
+      const msg = this.config.tr("player_win", { side_gen: this.sideLabel(aiSide, true) });
+      this.statusLabel.style.color = "#00ff88";
+      this.statusLabel.textContent = msg;
+      this.onMatchFinished(msg);
+      return;
+    }
+
+    setTimeout(() => {
+      const { score, move } = this.ai.chooseMove(this.board, isAiBlack);
+      if (move) {
+        const aiPerspScore = isAiBlack ? score : -score;
+        this.recordMove(aiSide, move, aiPerspScore);
+        this.animateMove(move, () => this.finishAITurn(aiPerspScore));
+      }
+    }, 20);
+  }
+
+  finishAITurn(aiScore) {
+    this.turn = this.playerSide;
+    this.refreshValidMoves();
+
+    if (this.validMoves.length === 0) {
+      const msg = this.config.tr("ai_win", {
+        ai: this.aiName(),
+        side_gen: this.sideLabel(this.playerSide, true)
+      });
+      this.statusLabel.style.color = "#ff5252";
+      this.statusLabel.textContent = msg;
+      this.onMatchFinished(msg);
+      return;
+    }
+
+    const prefix = this.mode === "nbo" ? "NBO" : this.config.tr("ai_eval_prefix");
+    const sign = aiScore >= 0 ? "+" : "";
+    this.statusLabel.style.color = "#ffffff";
+    this.statusLabel.textContent = `${this.config.tr("your_turn", { side: this.sideLabel(this.playerSide) })} | ${prefix}: ${sign}${aiScore.toFixed(1)}`;
+    this.drawBoard();
+  }
+
+  showHint() {
+    if (this.isAnimating || this.isTraining) return;
+    if (this.mode !== "pvp" && this.turn !== this.playerSide) return;
+    const { move } = this.ai.chooseMove(this.board, this.turn === "BLACK");
+    if (move) {
+      this.hintMove = move;
+      this.drawBoard();
+    }
+  }
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  window.checkersApp = new CheckersApp();
+});
+</script>
+</body>
+</html>
